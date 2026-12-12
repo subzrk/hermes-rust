@@ -75,16 +75,39 @@ class ParserTests(unittest.TestCase):
         self.assertIn("left: 1", out["failures"][0]["output"])
 
     def test_nextest_summary(self):
+        # Recorded from cargo-nextest 0.9.152 (stderr).
         text = textwrap.dedent("""\
-                    PASS [   0.004s] demo tests::good
-                    FAIL [   0.005s] demo tests::bad
-            ------------
-                 Summary [   0.010s] 2 tests run: 1 passed, 1 failed, 0 skipped
-                    FAIL [   0.005s] demo tests::bad
+            ────────────
+             Nextest run ID 353696c2 with nextest profile: default
+                Starting 2 tests across 1 binary
+                    PASS [   0.019s] (1/2) demo tests::good
+                    FAIL [   0.019s] (2/2) demo tests::bad
+            ────────────
+                 Summary [   0.021s] 2 tests run: 1 passed, 1 failed, 0 skipped
+                    FAIL [   0.019s] (2/2) demo tests::bad
+              stdout ───
+
+                running 1 test
+                test tests::bad ... FAILED
+
+                test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+              stderr ───
+
+                thread 'tests::bad' (4479018) panicked at src/lib.rs:23:9:
+                assertion `left == right` failed: deliberate failure
+                  left: 2
+                 right: 5
+                note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+            error: test run failed
             """)
         out = rc.parse_nextest(text)
         self.assertEqual((out["passed"], out["failed"]), (1, 1))
+        self.assertEqual(len(out["failures"]), 1)
         self.assertEqual(out["failures"][0]["test"], "demo tests::bad")
+        self.assertIn("deliberate failure", out["failures"][0]["output"])
+        self.assertNotIn("RUST_BACKTRACE", out["failures"][0]["output"])
 
     def test_feature_args(self):
         self.assertEqual(rc._feature_args(None), ["--all-features"])
@@ -204,6 +227,21 @@ class EndToEndTests(unittest.TestCase):
         whole = rc.rust_check({"path": str(ws), "steps": ["clippy"]})
         self.assertFalse(whole["ok"])
         self.assertTrue(self.step(whole, "clippy")["diagnostics"][0]["at"].startswith("b/src/lib.rs:1"))
+
+    @unittest.skipUnless(shutil.which("cargo-nextest"), "cargo-nextest not installed")
+    def test_nextest_reports_like_cargo_test(self):
+        by_runner = {}
+        for runner in ("nextest", "cargo"):
+            result = rc.rust_check({"path": str(self.tmp), "steps": ["test"], "test_runner": runner})
+            by_runner[runner] = self.step(result, "test")
+        nextest, cargo = by_runner["nextest"], by_runner["cargo"]
+        self.assertEqual(nextest["runner"], "nextest")
+        self.assertEqual((nextest["passed"], nextest["failed"]), (cargo["passed"], cargo["failed"]))
+        self.assertEqual((nextest["passed"], nextest["failed"]), (1, 2))  # good; bad and the doctest fail
+        names = " ".join(f["test"] for f in nextest["failures"])
+        self.assertIn("tests::bad", names)
+        self.assertTrue(any("deliberate failure" in f["output"] for f in nextest["failures"]),
+                        json.dumps(nextest, indent=1))
 
     def test_build_script_failure_is_summarized(self):
         write(self.tmp / "build.rs", 'fn main() {\n    for i in 0..40 { println!("FOO_{i} = None"); }\n'

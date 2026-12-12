@@ -255,24 +255,57 @@ def parse_libtest(lines: List[str]) -> Dict[str, Any]:
     return {"passed": passed, "failed": failed, "ignored": ignored, "failures": failures[:MAX_FAILED_TESTS]}
 
 
+_NEXTEST_FAIL = re.compile(
+    r"^\s*(?:FAIL|SIGSEGV|SIGABRT|SIGBUS|SIGILL|TIMEOUT|ABORT|LEAK-FAIL)\s+\[[^\]]*\]\s+(?:\(\s*\d+/\d+\)\s+)?(.+?)\s*$")
+_NEXTEST_SECTION = re.compile(r"^\s*(stdout|stderr|output)\s+─+\s*$")
+
+
 def parse_nextest(text: str) -> Dict[str, Any]:
+    """Counts from nextest's Summary line; each failure's output from the block it prints after it."""
     passed = failed = skipped = 0
-    m = _NEXTEST_SUMMARY.search(text)
-    if m:
-        passed = int(m.group(2))
-        failed = int(m.group(3) or 0)
-        skipped = int(m.group(4) or 0)
+    lines = text.splitlines()
+    summary_at = None
+    for idx, line in enumerate(lines):
+        m = _NEXTEST_SUMMARY.search(line)
+        if m:
+            passed, failed, skipped = int(m.group(2)), int(m.group(3) or 0), int(m.group(4) or 0)
+            summary_at = idx
     failures: List[Dict[str, str]] = []
-    for fm in re.finditer(r"^\s*(?:FAIL|SIGSEGV|SIGABRT|TIMEOUT)\s+\[[^\]]*\]\s+(.+)$", text, re.M):
-        name = fm.group(1).strip()
-        if name not in [f["test"] for f in failures]:
-            failures.append({"test": name, "output": ""})
+    # The final report after Summary repeats each failure followed by its captured output.
+    tail = lines[summary_at + 1:] if summary_at is not None else lines
+    current: Optional[Dict[str, Any]] = None
+    section = None
+    for line in tail:
+        m = _NEXTEST_FAIL.match(line)
+        if m:
+            current = {"test": m.group(1), "stdout": [], "stderr": []}
+            failures.append(current)
+            section = None
+            continue
+        if current is None:
+            continue
+        sm = _NEXTEST_SECTION.match(line)
+        if sm:
+            section = "stdout" if sm.group(1) == "stdout" else "stderr"
+            continue
+        if line.startswith("error:") or line.startswith("────"):
+            current, section = None, None
+            continue
+        if section:
+            current[section].append(line.strip())
+    if summary_at is not None and not failures:  # older formats: failures only in the live list
+        for line in lines[:summary_at]:
+            m = _NEXTEST_FAIL.match(line)
+            if m:
+                failures.append({"test": m.group(1), "stdout": [], "stderr": []})
+    out: List[Dict[str, str]] = []
     for f in failures:
-        block = re.search(r"--- STD(?:OUT|ERR):\s+" + re.escape(f["test"]) + r".*?---\n(.*?)(?=\n\s*(?:---|FAIL|PASS|Summary|\Z))",
-                          text, re.S)
-        if block:
-            f["output"] = _tail(block.group(1), 12)
-    return {"passed": passed, "failed": failed, "ignored": skipped, "failures": failures[:MAX_FAILED_TESTS]}
+        body = [l for l in f["stderr"] if l and not l.startswith("note: run with `RUST_BACKTRACE")]
+        if not body:
+            body = [l for l in f["stdout"] if l and not l.startswith(("running ", "test result:", "failures:"))]
+        if f["test"] not in [o["test"] for o in out]:
+            out.append({"test": f["test"], "output": _tail("\n".join(body), 12)})
+    return {"passed": passed, "failed": failed, "ignored": skipped, "failures": out[:MAX_FAILED_TESTS]}
 
 
 def _fmt_step(cargo: str, root: Path, env, timeout, scope: List[str], fix: bool, shown: Path) -> Dict[str, Any]:
@@ -318,13 +351,11 @@ def _test_step(cargo, root, env, timeout, scope, feats, test_filter, nextest, sh
     res: Dict[str, Any] = {"step": "test"}
     filt = [test_filter] if test_filter else []
     if nextest:
-        cmd = [cargo, "nextest", "run", *scope, *feats, "--message-format", "json", "--no-fail-fast",
+        # --cargo-message-format json forwards cargo's build messages to stdout as JSON;
+        # test results stay human-readable on stderr (nextest's JSON output is experimental).
+        cmd = [cargo, "nextest", "run", *scope, *feats, "--cargo-message-format", "json", "--no-fail-fast",
                "--failure-output", "final", "--success-output", "never", *filt]
-        # nextest's --message-format only shapes build output; it does not exist on old versions.
         code, out, err, secs, timed_out = _run(cmd, root, env, timeout)
-        if code != 0 and "unexpected argument '--message-format'" in err:
-            cmd = [c for c in cmd if c not in ("--message-format", "json")]
-            code, out, err, secs, timed_out = _run(cmd, root, env, timeout)
         res["runner"] = "nextest"
     else:
         cmd = [cargo, "test", *scope, *feats, "--message-format=json", "--no-fail-fast", "--", *filt]
@@ -430,9 +461,13 @@ def rust_check(args: Dict[str, Any]) -> Dict[str, Any]:
     env = dict(os.environ)
     env.setdefault("CARGO_TERM_COLOR", "never")
     env["CARGO_TERM_COLOR"] = "never"
-    cargo_bin = str(Path(cargo).parent)
-    if cargo_bin not in env.get("PATH", "").split(os.pathsep):
-        env["PATH"] = cargo_bin + os.pathsep + env.get("PATH", "")
+    # cargo finds subcommands (cargo-nextest, cargo-mutants) on PATH; a GUI-started agent
+    # process often lacks the rustup and Homebrew directories.
+    path_dirs = env.get("PATH", "").split(os.pathsep)
+    for extra in (str(Path(cargo).parent), str(Path("~/.cargo/bin").expanduser()), "/opt/homebrew/bin"):
+        if extra not in path_dirs and Path(extra).is_dir():
+            path_dirs.append(extra)
+    env["PATH"] = os.pathsep.join(d for d in path_dirs if d)
     extra_env = args.get("env") or {}
     if not isinstance(extra_env, dict):
         return {"error": "env must be an object of NAME: value strings"}

@@ -3,6 +3,17 @@
 Versions follow [Semantic Versioning](https://semver.org/); the version lives in
 `plugin.yaml`. Upstream releases merged in are named with their Beautiful Rust version.
 
+## 1.0.1
+
+### Fixed
+
+- `rust_check` with cargo-nextest: pass `--cargo-message-format json` (nextest has no
+  `--message-format json`), and parse nextest's real failure report (`(n/m)` counters,
+  `stdout ───`/`stderr ───` blocks). Before this, nextest runs reported no counts.
+- Build-script failures are reported by their error lines, not the compiler's environment dump.
+- `rust_check` adds `~/.cargo/bin` and `/opt/homebrew/bin` to cargo's PATH when present, so
+  agents started from a GUI still find cargo subcommands.
+
 ## 1.0.0
 
 First release as a native Hermes plugin, forked from Beautiful Rust v1.6.0 (`3557764`).
