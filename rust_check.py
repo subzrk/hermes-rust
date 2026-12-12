@@ -97,6 +97,29 @@ def _run(cmd: Sequence[str], cwd: Path, env: Dict[str, str], timeout: int) -> Tu
         return -1, out, err, time.monotonic() - start, True
 
 
+_ERROR_LINE = re.compile(
+    r"(^error|\berror(\[E\d+\])?:|fatal error|failed to run custom build command|Caused by|"
+    r"process didn't exit successfully|could not (compile|find)|cargo:warning=|^\s*-->|ld: |undefined)",
+    re.I)
+
+
+def error_summary(text: str, limit: int = 20) -> str:
+    """The lines of a failed cargo run that say what broke, without build-script env dumps."""
+    keep: List[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or not _ERROR_LINE.search(line):
+            continue
+        line = line.replace("cargo:warning=", "")
+        if line.startswith("error occurred in cc-rs: command did not execute successfully"):
+            line = line.split(":", 2)[0] + ": the C compiler failed (see above)"
+        if len(line) > 300:
+            line = line[:300] + " ..."
+        if line not in keep:
+            keep.append(line)
+    return "\n".join(keep[:limit]) if keep else _tail(text)
+
+
 def _relpath(path: str, root: Path) -> str:
     """Paths relative to the workspace root, which is also how cargo names files in diagnostics."""
     if not path or not Path(path).is_absolute():
@@ -263,7 +286,7 @@ def _fmt_step(cargo: str, root: Path, env, timeout, scope: List[str], fix: bool,
         return {**res, "ok": False, "error": f"timed out after {timeout}s"}
     if fix:
         res["ok"] = code == 0
-        res["note"] = "formatted in place" if code == 0 else _tail(err)
+        res["note"] = "formatted in place" if code == 0 else error_summary(err)
         return res
     files = sorted({_relpath(l.strip(), shown) for l in out.splitlines() if l.strip().endswith(".rs")})
     res["ok"] = code == 0
@@ -271,7 +294,7 @@ def _fmt_step(cargo: str, root: Path, env, timeout, scope: List[str], fix: bool,
         res["unformatted_files"] = files[:50]
         res["hint"] = "run rust_check with fix_fmt=true, or cargo fmt"
     elif code != 0:
-        res["error"] = _tail(err or out)
+        res["error"] = error_summary(err or out)
     return res
 
 
@@ -287,7 +310,7 @@ def _clippy_step(cargo, root, env, timeout, scope, feats, clippy_args, shown) ->
     res.update(summarize_diagnostics(diags))
     res["ok"] = code == 0
     if code != 0 and not diags:
-        res["error"] = _tail(err)
+        res["error"] = error_summary(err)
     return res
 
 
@@ -337,7 +360,9 @@ def _test_step(cargo, root, env, timeout, scope, feats, test_filter, nextest, sh
     res.update(results)
     res["ok"] = code == 0 and results["failed"] == 0
     if code != 0 and results["failed"] == 0 and not results["failures"]:
-        res["error"] = _tail(err or "\n".join(other))
+        res["error"] = error_summary(err or "\n".join(other))
+        if results["passed"] == 0:
+            res["build_failed"] = True
     return res
 
 
@@ -353,7 +378,7 @@ def _doc_step(cargo, root, env, timeout, scope, feats, shown) -> Dict[str, Any]:
     res.update(summarize_diagnostics(diags))
     res["ok"] = code == 0
     if code != 0 and not diags:
-        res["error"] = _tail(err)
+        res["error"] = error_summary(err)
     return res
 
 

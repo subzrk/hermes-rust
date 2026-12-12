@@ -205,6 +205,18 @@ class EndToEndTests(unittest.TestCase):
         self.assertFalse(whole["ok"])
         self.assertTrue(self.step(whole, "clippy")["diagnostics"][0]["at"].startswith("b/src/lib.rs:1"))
 
+    def test_build_script_failure_is_summarized(self):
+        write(self.tmp / "build.rs", 'fn main() {\n    for i in 0..40 { println!("FOO_{i} = None"); }\n'
+                                     '    println!("cargo:warning=fatal error: \'yaml.h\' file not found");\n'
+                                     '    std::process::exit(1);\n}\n')
+        result = rc.rust_check({"path": str(self.tmp), "steps": ["clippy", "test"], "test_runner": "cargo"})
+        for name in ("clippy", "test"):
+            step = self.step(result, name)
+            self.assertFalse(step["ok"])
+            self.assertIn("yaml.h", step["error"])
+            self.assertNotIn("FOO_", step["error"])
+        self.assertTrue(self.step(result, "test")["build_failed"])
+
     def test_build_error_is_reported_as_diagnostic(self):
         write(self.tmp / "src" / "lib.rs", "pub fn f() -> u32 { \"no\" }\n")
         result = rc.rust_check({"path": str(self.tmp), "steps": ["test"], "test_runner": "cargo"})
