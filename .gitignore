@@ -1,4 +1,4 @@
 .DS_Store
+__pycache__/
 lints/check/target/
 lints/check/Cargo.lock
-dist/

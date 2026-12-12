@@ -3,17 +3,22 @@ name: Check
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  tool:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Check skill
-        run: python3 scripts/check-skill.py
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Test rust_check and the example checker
+        run: python3 -m unittest discover -s tests -v
 
   lints:
     runs-on: ubuntu-latest
@@ -30,30 +35,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Compile every Rust example in the skills and docs
+      - name: Compile every Rust example in the skills
         run: python3 scripts/check-examples.py
 
-  mcp:
+  upstream:
+    # Weekly reminder only: fails when Beautiful Rust has unmerged skill or lint changes.
+    # No event input reaches a run: command.
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: mcp
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: mcp/package-lock.json
-      - name: Build the MCP server's data from the skills and toolchain
-        run: npm run data
-      - run: npm ci
-      - name: Type-check the MCP server
-        run: npm run typecheck
-      - name: Bundle the MCP server for Vercel
-        run: npm run bundle
-      - name: Test the MCP server
-        run: npm test
+          fetch-depth: 0
+      - name: Unmerged upstream changes
+        run: bash scripts/upstream-status.sh

@@ -9,134 +9,7 @@
     "on its own. Blocks with no entry are compiled as they are."
   ],
   "files": {
-    "README.md": {
-      "prelude": [
-        "pub struct Identifier;",
-        "#[derive(Debug)]",
-        "pub struct ParseError;",
-        "#[derive(Debug)]",
-        "pub struct ParseVersionError;"
-      ],
-      "blocks": {}
-    },
-    "examples/review-inventory.md": {
-      "blocks": {
-        "1": {
-          "first_line": "let text = std::fs::read_to_string(path).map_err(InventoryError::Io)?;            // line 83",
-          "template": [
-            "#[derive(Debug)]",
-            "pub enum InventoryError {",
-            "    NotFound(String),",
-            "    Parse { field: &'static str, source: std::num::ParseIntError },",
-            "    Io(std::io::Error),",
-            "    Overflow,",
-            "}",
-            "fn parse_example(path: &std::path::Path, parts: &[&str]) -> Result<(), InventoryError> {",
-            "{code}",
-            "    Ok(())",
-            "}"
-          ]
-        },
-        "2": {
-          "first_line": "pub fn total_value(&self, names: &[String]) -> Result<i64, InventoryError> {",
-          "skip": "a method followed by a one-line fix from a different method"
-        },
-        "3": {
-          "first_line": "pub struct Item {",
-          "skip": "a struct followed by a statement from a different function"
-        },
-        "4": {
-          "first_line": "#[derive(Debug, thiserror::Error)]",
-          "skip": "needs the thiserror crate; the generated crate has no dependencies"
-        },
-        "5": {
-          "first_line": "#[derive(Debug, Default)]",
-          "template": [
-            "use std::collections::HashMap;",
-            "#[derive(Debug)]",
-            "pub struct Item;",
-            "#[derive(Debug)]",
-            "pub enum InventoryError {}",
-            "{code}"
-          ]
-        },
-        "6": {
-          "first_line": "pub fn get(&self, name: &str) -> Option<&Item> {",
-          "template": [
-            "#[derive(Debug)]",
-            "pub enum InventoryError {",
-            "    NotFound(String),",
-            "    Parse { field: &'static str, source: std::num::ParseIntError },",
-            "    Io(std::io::Error),",
-            "    Overflow,",
-            "}",
-            "use std::collections::HashMap;",
-            "pub struct Item {",
-            "    qty: u32,",
-            "}",
-            "pub struct Inventory {",
-            "    items: HashMap<String, Item>,",
-            "}",
-            "impl Inventory {",
-            "{code}",
-            "}"
-          ]
-        },
-        "7": {
-          "first_line": "pub fn get(&self, name: &str) -> Option<&Item>",
-          "skip": "signatures only, no bodies"
-        },
-        "8": {
-          "first_line": "let items = self.items.borrow();",
-          "template": [
-            "use std::cell::RefCell;",
-            "use std::collections::HashMap;",
-            "struct Inventory {",
-            "    items: RefCell<HashMap<String, u32>>,",
-            "}",
-            "impl Inventory {",
-            "fn report(&self) {",
-            "{code}",
-            "}",
-            "}"
-          ]
-        },
-        "9": {
-          "first_line": "#[cfg(test)]",
-          "template": [
-            "pub struct Item {",
-            "    pub name: String,",
-            "    pub qty: u32,",
-            "}",
-            "pub struct Inventory;",
-            "impl Inventory {",
-            "    pub fn parse_line(_line: &str) -> Result<Item, String> {",
-            "        todo!()",
-            "    }",
-            "}",
-            "{code}"
-          ]
-        },
-        "10": {
-          "first_line": "pub enum ReportDetail { Summary, Verbose }",
-          "skip": "the method is shown as a signature only"
-        },
-        "12": {
-          "first_line": "use std::fmt::Write as _;",
-          "template": [
-            "struct Item {",
-            "    qty: u32,",
-            "    price_cents: u64,",
-            "    is_perishable: bool,",
-            "}",
-            "fn report_line(s: &mut String, k: &str, v: &Item, verbose: bool) {",
-            "{code}",
-            "}"
-          ]
-        }
-      }
-    },
-    "skills/rust-best-practices/SKILL.md": {
+    "skills/best-practices/SKILL.md": {
       "blocks": {
         "1": {
           "first_line": "// Move out of a &mut enum without cloning.",
@@ -169,27 +42,7 @@
         }
       }
     },
-    "skills/rust-best-practices/references/bevy.md": {
-      "blocks": {
-        "1": {
-          "first_line": "fn apply_hits(",
-          "skip": "needs the bevy crate; the generated crate has no dependencies (checked by hand against bevy 0.20.0)"
-        },
-        "2": {
-          "first_line": "// check_wave_cleared must not run after spawn_wave's spawns are queued but not",
-          "skip": "needs the bevy crate; the generated crate has no dependencies (checked by hand against bevy 0.20.0)"
-        },
-        "3": {
-          "first_line": "fn contact_damage(player: Single<(Entity, &Position), With<Player>>) {",
-          "skip": "needs the bevy crate; the generated crate has no dependencies (checked by hand against bevy 0.20.0)"
-        },
-        "4": {
-          "first_line": "#[test]",
-          "skip": "needs the bevy crate; the generated crate has no dependencies (checked by hand against bevy 0.20.0)"
-        }
-      }
-    },
-    "skills/rust-best-practices/references/google-rust-style-guide.md": {
+    "skills/best-practices/references/google-rust-style-guide.md": {
       "blocks": {
         "1": {
           "first_line": "use foo::bar::{Bar, Baz};  // OK",
@@ -220,7 +73,7 @@
         }
       }
     },
-    "skills/rust-best-practices/references/rust-api-guidelines.md": {
+    "skills/best-practices/references/rust-api-guidelines.md": {
       "blocks": {
         "1": {
           "first_line": "/// ```",
@@ -233,7 +86,7 @@
         }
       }
     },
-    "skills/rust-best-practices/references/rust-design-patterns.md": {
+    "skills/best-practices/references/rust-design-patterns.md": {
       "blocks": {
         "1": {
           "first_line": "fn three_vowels(word: &str) -> bool { /* ... */ }",

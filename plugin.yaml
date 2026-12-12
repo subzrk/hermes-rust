@@ -1,0 +1,18 @@
+name: rust
+label: Rust
+kind: standalone
+version: 1.0.0
+author: subzrk
+license: MIT
+homepage: https://github.com/subzrk/hermes-rust
+description: >
+  Rust help for Hermes agents. Three skills, rust:best-practices (writing),
+  rust:review (ranked code review) and rust:port (porting and rewrites),
+  distilled from the Rust API Guidelines, Effective Rust, Rust Design
+  Patterns, Microsoft's Pragmatic Rust Guidelines and the Google Rust Style
+  Guide (based on Morgan Linton's Beautiful Rust). The rust_check tool runs
+  cargo fmt, clippy, tests and docs in one call and returns only the
+  problems. Ships a tested clippy lint set.
+provides_tools:
+  - rust_check
+provides_hooks: []

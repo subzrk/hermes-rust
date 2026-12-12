@@ -29,8 +29,6 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 HARNESS = Path("scripts") / "examples.json"
 DOC_GLOBS = (
     "README.md",
-    "CONTRIBUTING.md",
-    "examples/*.md",
     "skills/*/SKILL.md",
     "skills/*/references/*.md",
 )
